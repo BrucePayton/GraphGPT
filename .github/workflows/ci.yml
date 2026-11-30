@@ -4,21 +4,24 @@ on:
   push:
     branches:
       - main
+      - "codex/**"
   pull_request:
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     strategy:
       max-parallel: 1
       matrix:
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
           python-version: ${{ matrix.python-version }}
-      - run: uv sync --extra dev --extra langchain --extra mcp --extra cli --extra langfuse --locked
+      - run: uv sync --python "${{ matrix.python-version }}" --extra dev --extra langchain --extra mcp --extra cli --extra langfuse --locked
       - run: uv run ruff check .
       - run: uv run mypy
       - run: uv run pytest --cov=graphgpt --cov-report=term-missing --cov-fail-under=90
@@ -26,6 +29,7 @@ jobs:
       - name: Smoke-test built wheel
         run: |
           graphgpt_wheel=$(find dist -name '*.whl' -print -quit)
+          uv run python scripts/verify_generated_projects.py --wheel "$graphgpt_wheel" --python "${{ matrix.python-version }}"
           uv venv "$RUNNER_TEMP/graphgpt-wheel-venv"
           uv pip install --python "$RUNNER_TEMP/graphgpt-wheel-venv/bin/python" "$graphgpt_wheel"
           "$RUNNER_TEMP/graphgpt-wheel-venv/bin/graphgpt" --version
@@ -48,14 +52,17 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/graphgpt-minimum/bin/python" \
             -e '.[dev,langchain,mcp,cli,langfuse]' \
             'langfuse==4.7.0' \
-            'langgraph==1.2.18' \
-            'langchain==1.4.6' \
-            'langchain-core==1.6.12' \
+            'langgraph==1.2.22' \
+            'langchain==1.5.0' \
+            'langchain-core==1.8.0' \
             'langgraph-cli[inmem]==0.4.36'
       - name: Run runtime and generated-project contracts
         run: |
           export PATH="$RUNNER_TEMP/graphgpt-minimum/bin:$PATH"
           "$RUNNER_TEMP/graphgpt-minimum/bin/python" -m pytest \
+            tests/test_decision_middleware.py \
+            tests/test_weekly_conformance.py \
+            tests/test_tool_retry_safety.py \
             tests/test_runtime_conformance.py \
             tests/test_runtime_security.py \
             tests/test_runtime_recovery.py \

@@ -84,6 +84,17 @@ def validate_ir(graph: GraphIR) -> list[Diagnostic]:
                             "approval decisions must be unique",
                         )
                     )
+        if node_ir.use in {"langgraph:tool-node", "langchain:agent"}:
+            from graphgpt.tool_safety import validate_tool_retry
+
+            try:
+                validate_tool_retry(
+                    node_ir.config,
+                    retries=bool(node_ir.retry and node_ir.retry.max_attempts > 1),
+                    agent=node_ir.use == "langchain:agent",
+                )
+            except (ValueError, TypeError) as exc:
+                diagnostics.append(_error("TOOL-001", node_path + ".with.toolPolicies", str(exc)))
         if node_ir.retry and node_ir.retry.max_interval < node_ir.retry.initial_interval:
             diagnostics.append(
                 _error(

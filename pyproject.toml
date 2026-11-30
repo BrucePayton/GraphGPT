@@ -18,18 +18,19 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Typing :: Typed",
 ]
 dependencies = [
-  "langgraph>=1.2.18,<2.0",
+  "langgraph>=1.2.22,<2.0",
   "pydantic>=2.10,<3.0",
   "PyYAML>=6.0,<7.0",
   "typer>=0.15,<1.0",
 ]
 
 [project.optional-dependencies]
-langchain = ["langchain>=1.4.6,<2.0"]
-mcp = ["langchain[mcp]>=1.4.6,<2.0"]
+langchain = ["langchain>=1.5.0,<2.0"]
+mcp = ["langchain[mcp]>=1.5.0,<2.0"]
 cli = ["langgraph-cli[inmem]>=0.4.36,<1.0"]
 langsmith = ["langsmith>=0.4,<1.0"]
 langfuse = ["langfuse>=4.7,<5.0"]

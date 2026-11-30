@@ -208,3 +208,11 @@ uv build
 同时提供进程内异步任务生命周期及 Langfuse 评估清单/Observation 查询适配器。
 使用方法和验证边界见 [Typed workflows](docs/TYPED_WORKFLOWS.md)，
 可运行示例位于 [examples/typed-decision](examples/typed-decision)。
+
+本次生态升级、工具重试安全和 JavaScript 后续方案见 [第 4–6 期验收报告](docs/WEEKLY_4_6_ACCEPTANCE.md)。
+
+Python 3.14 多线程运行：`uv run graphgpt run workflow.yaml --max-concurrency 4`。
+项目默认解释器已选择普通 3.14；无 GIL 模式仍受上游依赖阻塞，见 [Python 3.14 支持与实测边界](docs/PYTHON_314.md)。
+
+CPU 密集型节点可使用 `CpuNodePool` 获得多进程并行：
+`uv run python examples/multicore/run.py --workers 2`。使用方式与取消边界见 [多核执行说明](docs/PYTHON_314.md#cpu-多核执行cpunodepool)。

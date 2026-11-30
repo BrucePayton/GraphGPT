@@ -99,7 +99,7 @@ def test_parallel_and_subgraph_recovery_matches_native(tmp_path: Path, mode, nes
         assert streams[0] == streams[1]
 
 
-@pytest.mark.parametrize("frequency", [2, 100])
+@pytest.mark.parametrize("frequency", [2, 100, 1000])
 def test_long_thread_delta_replay_and_branch_isolation(tmp_path: Path, frequency: int) -> None:
     doc = workflow(
         {"step": {"use": "registry:step"}},

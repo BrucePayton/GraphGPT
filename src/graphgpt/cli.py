@@ -34,6 +34,7 @@ from graphgpt.observability import callback_for, flush_tracing
 from graphgpt.plugin import PLUGIN_API_VERSION, inspect_installed_plugins
 from graphgpt.project import TEMPLATES, initialize_plugin, initialize_project, to_mermaid
 from graphgpt.runtime import RuntimeCommand, StateInput
+from graphgpt.threading_runtime import require_free_threading, threading_status
 from graphgpt.tracing import merge_trace_config
 
 app = typer.Typer(help="GraphGPT: compile versioned YAML workflows to native LangGraph.")
@@ -110,6 +111,10 @@ def run(
     input: Annotated[str | None, typer.Option("--input", "-i")] = None,
     stream: Annotated[bool, typer.Option("--stream")] = False,
     trace: Annotated[str, typer.Option("--trace")] = "none",
+    max_concurrency: Annotated[int | None, typer.Option("--max-concurrency", min=1)] = None,
+    free_threading: Annotated[
+        bool, typer.Option("--require-free-threading", help="Fail if the GIL is enabled.")
+    ] = False,
     thread_id: Annotated[str | None, typer.Option("--thread-id")] = None,
     config: Annotated[
         str,
@@ -132,6 +137,8 @@ def run(
         raise typer.BadParameter("--input, --resume, and --continue are mutually exclusive")
     try:
         invocation_config = _json_object(config, "config")
+        if max_concurrency is not None:
+            invocation_config["max_concurrency"] = max_concurrency
         configurable = invocation_config.setdefault("configurable", {})
         if not isinstance(configurable, dict):
             raise ValueError("config.configurable must be a JSON object")
@@ -160,6 +167,8 @@ def run(
         callback = callback_for(trace)  # type: ignore[arg-type]
         if callback:
             invocation_config["callbacks"] = [callback]
+        if free_threading:
+            require_free_threading()
         try:
             if stream:
                 for event in graph.stream(payload, config=invocation_config or None):
@@ -167,6 +176,8 @@ def run(
             else:
                 result = graph.invoke(payload, config=invocation_config or None)
                 typer.echo(json.dumps(result, default=str))
+            if free_threading:
+                require_free_threading()
         finally:
             flush_tracing(trace)
     except (GraphGPTError, json.JSONDecodeError, RuntimeError, ValueError) as exc:
@@ -185,10 +196,11 @@ def _json_object(value: str, name: str) -> dict[str, Any]:
 def init(
     destination: Path,
     template: Annotated[str, typer.Option("--template", "-t")] = "chat",
+    python_version: Annotated[str, typer.Option("--python-version")] = "3.11",
 ) -> None:
     """Create a LangGraph CLI-ready GraphGPT project."""
     try:
-        created = initialize_project(template, destination)
+        created = initialize_project(template, destination, python_version=python_version)
     except (ValueError, OSError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from exc
@@ -369,6 +381,9 @@ def doctor() -> None:
     """Report runtime, integrations, and CLI compatibility."""
     typer.echo(f"GraphGPT {__version__}")
     typer.echo(f"Python {sys.version.split()[0]}")
+    status = threading_status()
+    typer.echo(f"free-threaded build: {status['free_threaded_build']}")
+    typer.echo(f"GIL enabled: {status['gil_enabled']}")
     typer.echo(f"plugin API: {PLUGIN_API_VERSION}")
     for package in ("langgraph", "langchain", "langsmith", "langfuse"):
         try:

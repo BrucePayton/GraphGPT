@@ -52,7 +52,15 @@ class LangGraphCompiler:
                     if node.error_handler
                     else None
                 ),
-                metadata={**node.metadata, **trace_metadata(graph, node_id=node.id)},
+                metadata={
+                    **node.metadata,
+                    **trace_metadata(graph, node_id=node.id),
+                    **(
+                        {"tool_names": sorted(action.tools_by_name)}
+                        if node.use == "langgraph:tool-node"
+                        else {}
+                    ),
+                },
                 retry_policy=(
                     RetryPolicy(
                         initial_interval=node.retry.initial_interval,

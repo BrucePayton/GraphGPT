@@ -1,8 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 - 2026-11-30
 
-## 0.11.0 - Unreleased
+- Add context-managed CpuNodePool with spawn workers, sync/async node bindings, input snapshots and explicit shutdown.
+
+- Support regular Python 3.14, pin the development interpreter, and test native multithreaded nodes.
+- Add `--max-concurrency`, actual GIL diagnostics, and a free-threading requirement guard.
+- Reject unsupported 3.14t templates while the mandatory orjson dependency blocks installation.
+
+- Raise LangGraph/LangChain minimums to 1.2.22/1.5.0 and lock Core 1.8.0.
+- Add tool replay policies, idempotency argument validation and stable tool-name metadata.
+- Support opt-in native agent middleware bindings.
+- Verify subgraph streaming, strict resume, refusal/cancellation and generated installs on Python 3.11/3.12.
+- Add snapshot benchmark and document JavaScript SDK integration plan.
 
 ### Added
 

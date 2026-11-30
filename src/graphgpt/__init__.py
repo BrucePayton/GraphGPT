@@ -16,6 +16,7 @@ from graphgpt.api import (
 )
 from graphgpt.application.ecosystem import EcosystemArtifact, InvocationContract
 from graphgpt.application.ports import ConversionAdapter, EcosystemRenderer
+from graphgpt.cpu import CpuNodePool
 from graphgpt.decisions import DecisionRefusal
 from graphgpt.domain.conversion import (
     ConversionArtifact,
@@ -54,6 +55,7 @@ __all__ = [
     "ConversionArtifact",
     "ConversionNotice",
     "ConversionResult",
+    "CpuNodePool",
     "DecisionRefusal",
     "EcosystemArtifact",
     "EcosystemRenderer",

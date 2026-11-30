@@ -1,0 +1,16 @@
+apiVersion: graphgpt.dev/v1alpha1
+kind: Workflow
+metadata: {name: multicore_cpu}
+spec:
+  state:
+    fields:
+      iterations: {type: integer, required: true}
+      results: {type: array, reducer: add}
+  nodes:
+    left: {use: 'registry:cpu'}
+    right: {use: 'registry:cpu'}
+  edges:
+    - {from: $start, to: left}
+    - {from: $start, to: right}
+    - {from: left, to: $end}
+    - {from: right, to: $end}
