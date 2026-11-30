@@ -9,9 +9,11 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal, NoReturn, cast
 
+from graphgpt.actions import ActionDefinition, make_action_node
 from graphgpt.application.secrets import resolve_environment_refs, validate_secret_config
+from graphgpt.decisions import make_decision_node
 from graphgpt.domain.diagnostics import Diagnostic, GraphGPTError, Severity
-from graphgpt.domain.ir import ApprovalPolicyIR
+from graphgpt.domain.ir import ActionRefIR, ApprovalPolicyIR, DecisionIR, GraphIR
 from graphgpt.plugin import (
     LEGACY_NODE_ENTRY_POINT_GROUP,
     PLUGIN_ENTRY_POINT_GROUP,
@@ -33,6 +35,7 @@ class BindingRegistry:
         discover_plugins: bool = True,
     ) -> None:
         self._bindings = dict(bindings or {})
+        self._actions: dict[tuple[str, str], ActionDefinition] = {}
         self._allowed_modules = allowed_modules
         self._search_path = search_path.resolve() if search_path else None
         self._legacy_plugins: dict[str, Any] = {}
@@ -43,6 +46,38 @@ class BindingRegistry:
                 self._legacy_plugins.setdefault(point.name, point)
             for point in entry_points(group=PLUGIN_ENTRY_POINT_GROUP):
                 self._plugin_points.setdefault(point.name, []).append(point)
+
+    def register_action(self, name: str, version: str, definition: ActionDefinition) -> None:
+        if not name or not version or (name, version) in self._actions:
+            raise ValueError("action name/version must be non-empty and unique")
+        if not callable(definition.handler) and not hasattr(definition.handler, "invoke"):
+            raise ValueError("action handler must be callable or Runnable")
+        self._actions[name, version] = definition
+
+    def resolve_decision(self, decision: DecisionIR) -> Any:
+        return make_decision_node(decision, self.resolve_node(decision.provider, {}))
+
+    def resolve_action(self, reference: ActionRefIR, graph: GraphIR) -> Any:
+        definition = self._actions.get((reference.ref, reference.version))
+        if definition is None:
+            self._fail("ACTION-001", reference.ref, f"unknown action/version {reference.version}")
+        from graphgpt.application.ecosystem import build_invocation_contract
+
+        properties = build_invocation_contract(graph, base_url="http://localhost").input_schema[
+            "properties"
+        ]
+        for schema in (definition.input_schema, definition.output_schema):
+            for name, field in schema.model_json_schema().get("properties", {}).items():
+                if name not in properties or (
+                    properties[name].get("type") is not None
+                    and field.get("type") != properties[name]["type"]
+                ):
+                    self._fail("ACTION-002", reference.ref, f"incompatible state field '{name}'")
+        return make_action_node(
+            definition,
+            [self.resolve_node(hook, {}) for hook in reference.before],
+            [self.resolve_node(hook, {}) for hook in reference.after],
+        )
 
     def resolve_node(
         self,
@@ -94,6 +129,15 @@ class BindingRegistry:
         if reference.startswith("plugin:"):
             return self._resolve_plugin(reference, kind, {})
         return self._resolve(reference)
+
+    def resolve_middleware(self, reference: str) -> Any:
+        """Resolve an opt-in native middleware without importing beta APIs by default."""
+        from langchain.agents.middleware import AgentMiddleware
+
+        value = self._resolve(reference)
+        if not isinstance(value, AgentMiddleware):
+            raise ValueError(f"middleware binding must be an AgentMiddleware: {reference}")
+        return value
 
     def resolve_tool(self, reference: str) -> Any:
         """Resolve and validate a standard tool reference."""
@@ -269,9 +313,10 @@ class BindingRegistry:
         )
 
 
-def _make_model_node(config: dict[str, Any]) -> Callable[[dict[str, Any]], dict[str, Any]]:
+def _make_model_node(config: dict[str, Any]) -> Any:
     try:
         from langchain.chat_models import init_chat_model
+        from langchain_core.runnables import RunnableConfig, RunnableLambda
     except ImportError as exc:
         raise RuntimeError("Install GraphGPT with the 'langchain' extra") from exc
     model_name = config.get("model")
@@ -282,10 +327,13 @@ def _make_model_node(config: dict[str, Any]) -> Callable[[dict[str, Any]], dict[
     input_key = str(config.get("inputKey", "messages"))
     output_key = str(config.get("outputKey", "messages"))
 
-    def invoke(state: dict[str, Any]) -> dict[str, Any]:
-        return {output_key: [model.invoke(state[input_key])]}
+    def invoke(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
+        return {output_key: [model.invoke(state[input_key], config=config)]}
 
-    return invoke
+    async def ainvoke(state: dict[str, Any], config: RunnableConfig) -> dict[str, Any]:
+        return {output_key: [await model.ainvoke(state[input_key], config=config)]}
+
+    return RunnableLambda(invoke, afunc=ainvoke)
 
 
 def _make_agent_node(
@@ -301,7 +349,10 @@ def _make_agent_node(
     if not isinstance(model, str):
         raise ValueError("langchain:agent requires with.model")
     tools = [registry.resolve_tool(str(item)) for item in config.get("tools", [])]
-    middleware: list[Any] = []
+    references = config.get("middleware", [])
+    if not isinstance(references, list) or any(not isinstance(ref, str) for ref in references):
+        raise ValueError("with.middleware must be a list of binding references")
+    middleware: list[Any] = [registry.resolve_middleware(ref) for ref in references]
     if approval is not None:
         tool_names = {_tool_name(tool) for tool in tools}
         unknown_tools = sorted(set(approval.tools) - tool_names)
@@ -353,7 +404,28 @@ def _make_tool_node(config: dict[str, Any], registry: BindingRegistry) -> Any:
     from langgraph.prebuilt import ToolNode
 
     tools = [registry.resolve_tool(str(item)) for item in config.get("tools", [])]
-    return ToolNode(tools)
+    from graphgpt.tool_safety import guard_tool_call, tool_policies
+
+    declared = tool_policies(config)
+    policies = {
+        _tool_name(tool): declared[reference]
+        for reference, tool in zip(config.get("tools", []), tools, strict=True)
+        if reference in declared
+    }
+    if len({_tool_name(tool) for tool in tools}) != len(tools):
+        raise ValueError("ToolNode tool names must be unique")
+    if not policies:
+        return ToolNode(tools)
+
+    def wrap(request: Any, execute: Any) -> Any:
+        guard_tool_call(request, policies)
+        return execute(request)
+
+    async def awrap(request: Any, execute: Any) -> Any:
+        guard_tool_call(request, policies)
+        return await execute(request)
+
+    return ToolNode(tools, wrap_tool_call=wrap, awrap_tool_call=awrap)
 
 
 def _memory_runtime(kind: Literal["checkpointer", "store", "cache"]) -> Any:

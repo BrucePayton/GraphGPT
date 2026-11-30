@@ -1,6 +1,43 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 - 2026-11-30
+
+- Add context-managed CpuNodePool with spawn workers, sync/async node bindings, input snapshots and explicit shutdown.
+
+- Support regular Python 3.14, pin the development interpreter, and test native multithreaded nodes.
+- Add `--max-concurrency`, actual GIL diagnostics, and a free-threading requirement guard.
+- Reject unsupported 3.14t templates while the mandatory orjson dependency blocks installation.
+
+- Raise LangGraph/LangChain minimums to 1.2.22/1.5.0 and lock Core 1.8.0.
+- Add tool replay policies, idempotency argument validation and stable tool-name metadata.
+- Support opt-in native agent middleware bindings.
+- Verify subgraph streaming, strict resume, refusal/cancellation and generated installs on Python 3.11/3.12.
+- Add snapshot benchmark and document JavaScript SDK integration plan.
+
+### Added
+
+- Add isolated local Langfuse bootstrap and real trace/query/evaluation verification scripts.
+- Audit five historical ecosystem reports against implementation and test evidence.
+
+### Fixed
+
+- Preserve RunnableConfig and native async model execution in `langchain:model` nodes.
+- Flush Langfuse observations on CLI completion and runtime failure.
+
+### Changed
+
+- Add provider-independent typed decision IR with strict predicate/choice/score outputs,
+  explicit refusal fallback/error/interrupt policies and synchronous/asynchronous adapters.
+- Add exact-version Action Registry, typed state contracts and ordered observer hooks.
+- Add native node error handlers and explicit DeltaChannel snapshot policy; require
+  LangGraph >=1.2.18 and test parallel/subgraph recovery and long-thread replay.
+- Add process-local AsyncTaskIR/runner with idempotency, exclusive resources,
+  cancellation, timeout, interrupt resume and parent-associated results.
+- Add evaluation manifests, read-only Langfuse Observations v2 evaluation and compiler trace identity.
+- Use Langfuse SDK >=4.7,<5 for the optional tracing/evaluation extra, with bounded time
+  filters, cursor pagination and trace/observation identifiers in evaluation records.
+- Preserve new semantics in universal IR round trips; update schema, CI and examples.
+- Record the still-reproducible upstream #9344 limitation through LangGraph 1.2.20.
 
 ## 0.10.1 - 2026-10-21
 

@@ -1,0 +1,18 @@
+apiVersion: graphgpt.dev/v1alpha1
+kind: Workflow
+metadata: {name: multithreaded_cpu}
+spec:
+  state:
+    fields:
+      iterations: {type: integer, required: true}
+      results: {type: array, reducer: add}
+  security:
+    allowedModules: [cpu_nodes]
+  nodes:
+    left: {use: python:cpu_nodes.calculate}
+    right: {use: python:cpu_nodes.calculate}
+  edges:
+    - {from: $start, to: left}
+    - {from: $start, to: right}
+    - {from: left, to: $end}
+    - {from: right, to: $end}

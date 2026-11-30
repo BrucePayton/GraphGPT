@@ -11,13 +11,27 @@ TEMPLATES = ("branch", "chat", "loop", "rag", "tool-use")
 PLUGIN_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*$")
 
 
-def initialize_project(template: str, destination: Path) -> list[Path]:
+def initialize_project(
+    template: str, destination: Path, *, python_version: str = "3.11"
+) -> list[Path]:
+    version_match = re.fullmatch(r"3\.(\d+)(t?)", python_version)
+    if not version_match or int(version_match[1]) < 11:
+        raise ValueError("generated projects require Python 3.11+ (LangChain 1.5 / Core 1.8)")
+    free_threaded = bool(version_match[2])
+    if free_threaded:
+        raise ValueError(
+            "Python 3.14t is blocked by the current orjson dependency; "
+            "use Python 3.14 for supported multithreaded graph execution"
+        )
+    target_version = python_version.removesuffix("t")
     if template not in TEMPLATES:
         raise ValueError(f"unknown template '{template}'; choose from {', '.join(TEMPLATES)}")
     source = Path(__file__).parent / "templates" / template
     template_files = _template_files(source)
     destination.mkdir(parents=True, exist_ok=True)
-    generated_names = ("graph.py", "langgraph.json", "pyproject.toml", ".env")
+    generated_names: tuple[str, ...] = ("graph.py", "langgraph.json", "pyproject.toml", ".env")
+    if target_version != "3.11":
+        generated_names += (".python-version",)
     targets = [*(destination / item.name for item in template_files)]
     targets.extend(destination / name for name in generated_names)
     existing = [target for target in targets if target.exists()]
@@ -56,8 +70,11 @@ def initialize_project(template: str, destination: Path) -> list[Path]:
         "[project]\n"
         f'name = "graphgpt-{template}"\n'
         'version = "0.1.0"\n'
-        'requires-python = ">=3.11"\n'
-        'dependencies = ["graphgpt-builder>=0.10,<0.11", "langgraph>=1.2.16,<2.0"]\n',
+        f'requires-python = ">={target_version}"\n'
+        'dependencies = ["graphgpt-builder>=0.11,<0.12", "langgraph>=1.2.22,<2.0"]\n'
+        '\n[build-system]\nrequires = ["setuptools>=77"]\n'
+        'build-backend = "setuptools.build_meta"\n'
+        '\n[tool.setuptools]\npy-modules = ["graph", "nodes"]\n',
         encoding="utf-8",
     )
     created.append(package_config)
@@ -68,6 +85,13 @@ def initialize_project(template: str, destination: Path) -> list[Path]:
         encoding="utf-8",
     )
     created.append(env_file)
+    if target_version != "3.11":
+        version_file = destination / ".python-version"
+        version_file.write_text(
+            python_version + ("+gil" if int(version_match[1]) >= 14 else "") + "\n",
+            encoding="utf-8",
+        )
+        created.append(version_file)
     return created
 
 
@@ -128,7 +152,7 @@ description = "A community plugin for GraphGPT"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {{ text = "Apache-2.0" }}
-dependencies = ["graphgpt-builder>=0.8,<0.9"]
+dependencies = ["graphgpt-builder>=0.11,<0.12"]
 
 [project.optional-dependencies]
 dev = ["mypy>=1.15", "pytest>=8.3", "ruff>=0.11"]
@@ -264,7 +288,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.11", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
