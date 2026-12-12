@@ -246,6 +246,11 @@
     "MetadataModel": {
       "additionalProperties": false,
       "properties": {
+        "annotations": {
+          "additionalProperties": true,
+          "title": "Annotations",
+          "type": "object"
+        },
         "labels": {
           "additionalProperties": {
             "type": "string"

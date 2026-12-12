@@ -35,7 +35,7 @@ class LangGraphCompiler:
             elif node.decision:
                 action = self._resolver.resolve_decision(node.decision)
             elif node.action:
-                action = self._resolver.resolve_action(node.action, graph)
+                action = self._resolver.resolve_action(node.action, graph, node.config)
             else:
                 if node.use is None:
                     raise ValueError(f"subgraph node '{node.id}' was not resolved")

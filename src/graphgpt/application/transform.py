@@ -136,6 +136,13 @@ def to_ir(document: WorkflowDocument) -> GraphIR:
             delta_snapshot_frequency=spec.runtime.delta_snapshot_frequency,
         ),
         allowed_modules=tuple(spec.security.allowed_modules),
-        metadata={"labels": document.metadata.labels},
+        metadata={
+            "labels": document.metadata.labels,
+            **(
+                {"annotations": document.metadata.annotations}
+                if document.metadata.annotations
+                else {}
+            ),
+        },
         source_map=document.source_map,
     )

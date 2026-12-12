@@ -16,6 +16,7 @@ class StrictModel(BaseModel):
 class MetadataModel(StrictModel):
     name: str = Field(min_length=1, pattern=r"^[a-zA-Z][a-zA-Z0-9_-]*$")
     labels: dict[str, str] = Field(default_factory=dict)
+    annotations: dict[str, Any] = Field(default_factory=dict)
 
 
 class StateFieldModel(StrictModel):
@@ -128,8 +129,8 @@ class NodeModel(StrictModel):
     def exactly_one_action(self) -> NodeModel:
         if sum(x is not None for x in (self.use, self.subgraph, self.decision, self.action)) != 1:
             raise ValueError("a node must define exactly one of use, subgraph, decision, action")
-        if (self.decision or self.action) and self.with_:
-            raise ValueError("decision/action nodes do not accept 'with'")
+        if self.decision and self.with_:
+            raise ValueError("decision nodes do not accept 'with'")
         return self
 
 

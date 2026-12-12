@@ -17,6 +17,13 @@ from graphgpt.api import (
 from graphgpt.application.ecosystem import EcosystemArtifact, InvocationContract
 from graphgpt.application.ports import ConversionAdapter, EcosystemRenderer
 from graphgpt.cpu import CpuNodePool
+from graphgpt.crystallize import (
+    CrystallizationResult,
+    DroppedStep,
+    TrajectoryStep,
+    crystallize_trajectory,
+    slice_trajectory_by_lineage,
+)
 from graphgpt.decisions import DecisionRefusal
 from graphgpt.domain.conversion import (
     ConversionArtifact,
@@ -56,7 +63,9 @@ __all__ = [
     "ConversionNotice",
     "ConversionResult",
     "CpuNodePool",
+    "CrystallizationResult",
     "DecisionRefusal",
+    "DroppedStep",
     "EcosystemArtifact",
     "EcosystemRenderer",
     "Fidelity",
@@ -69,12 +78,14 @@ __all__ = [
     "RuntimeCommand",
     "StateInput",
     "TaskResult",
+    "TrajectoryStep",
     "UniversalAsset",
     "UniversalEdge",
     "UniversalNode",
     "__version__",
     "compile_workflow",
     "convert_asset",
+    "crystallize_trajectory",
     "detect_asset_format",
     "evaluation_manifest",
     "graph_version",
@@ -84,6 +95,7 @@ __all__ = [
     "load_workflow",
     "prepare_runtime_input",
     "render_ecosystem_bundle",
+    "slice_trajectory_by_lineage",
     "trace_metadata",
     "validate_plugin",
     "validate_workflow",

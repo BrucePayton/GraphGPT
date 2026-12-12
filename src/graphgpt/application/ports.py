@@ -26,7 +26,12 @@ class GraphCompiler(Protocol):
 class BindingResolver(Protocol):
     def resolve_decision(self, decision: DecisionIR) -> Any: ...
 
-    def resolve_action(self, reference: ActionRefIR, graph: GraphIR) -> Any: ...
+    def resolve_action(
+        self,
+        reference: ActionRefIR,
+        graph: GraphIR,
+        config: dict[str, Any] | None = None,
+    ) -> Any: ...
 
     def resolve_node(
         self,

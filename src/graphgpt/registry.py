@@ -57,26 +57,52 @@ class BindingRegistry:
     def resolve_decision(self, decision: DecisionIR) -> Any:
         return make_decision_node(decision, self.resolve_node(decision.provider, {}))
 
-    def resolve_action(self, reference: ActionRefIR, graph: GraphIR) -> Any:
+    def resolve_action(
+        self,
+        reference: ActionRefIR,
+        graph: GraphIR,
+        config: dict[str, Any] | None = None,
+    ) -> Any:
         definition = self._actions.get((reference.ref, reference.version))
         if definition is None:
             self._fail("ACTION-001", reference.ref, f"unknown action/version {reference.version}")
+        resolved_config: dict[str, Any] = {}
+        if config:
+            secret_diagnostics = validate_secret_config(config, f"action.{reference.ref}")
+            if secret_diagnostics:
+                raise GraphGPTError(secret_diagnostics)
+            resolved_config = cast(
+                dict[str, Any],
+                resolve_environment_refs(config, f"action.{reference.ref}"),
+            )
         from graphgpt.application.ecosystem import build_invocation_contract
 
         properties = build_invocation_contract(graph, base_url="http://localhost").input_schema[
             "properties"
         ]
-        for schema in (definition.input_schema, definition.output_schema):
-            for name, field in schema.model_json_schema().get("properties", {}).items():
-                if name not in properties or (
+        input_props = definition.input_schema.model_json_schema().get("properties", {})
+        for name, field in input_props.items():
+            if name in properties:
+                if (
                     properties[name].get("type") is not None
                     and field.get("type") != properties[name]["type"]
                 ):
                     self._fail("ACTION-002", reference.ref, f"incompatible state field '{name}'")
+            elif name not in resolved_config:
+                self._fail("ACTION-002", reference.ref, f"incompatible state field '{name}'")
+        for name, field in (
+            definition.output_schema.model_json_schema().get("properties", {}).items()
+        ):
+            if name not in properties or (
+                properties[name].get("type") is not None
+                and field.get("type") != properties[name]["type"]
+            ):
+                self._fail("ACTION-002", reference.ref, f"incompatible state field '{name}'")
         return make_action_node(
             definition,
             [self.resolve_node(hook, {}) for hook in reference.before],
             [self.resolve_node(hook, {}) for hook in reference.after],
+            config=resolved_config,
         )
 
     def resolve_node(

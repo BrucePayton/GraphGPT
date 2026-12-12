@@ -21,6 +21,8 @@ def make_action_node(
     definition: ActionDefinition,
     before: list[Any],
     after: list[Any],
+    *,
+    config: dict[str, Any] | None = None,
 ) -> Any:
     def runnable(value: Any) -> Any:
         return value if hasattr(value, "invoke") else RunnableLambda(value)
@@ -28,10 +30,16 @@ def make_action_node(
     action = runnable(definition.handler)
     before_hooks = [runnable(hook) for hook in before]
     after_hooks = [runnable(hook) for hook in after]
+    static_config = deepcopy(config or {})
 
     def prepare(state: dict[str, Any]) -> dict[str, Any]:
-        subset = {key: state[key] for key in definition.input_schema.model_fields if key in state}
-        return definition.input_schema.model_validate(subset, strict=True).model_dump()
+        merged: dict[str, Any] = {}
+        for key in definition.input_schema.model_fields:
+            if key in state:
+                merged[key] = state[key]
+            elif key in static_config:
+                merged[key] = deepcopy(static_config[key])
+        return definition.input_schema.model_validate(merged, strict=True).model_dump()
 
     def finish(result: Any) -> dict[str, Any]:
         if isinstance(result, BaseModel):
