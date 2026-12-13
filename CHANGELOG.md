@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.1 - 2026-12-12
+
+### Added
+
+- Support `with` configuration (`action.with` / `NodeIR.config`) on `action` nodes and
+  `metadata.annotations` across the v1alpha1 DSL, Graph IR, LangGraph compiler, and JSON Schema.
+- Add lossless exploratory trajectory crystallization (`graphgpt.crystallize`,
+  `crystallize_trajectory`, `crystallize_trajectory_file`, `load_trajectory_file`,
+  `trajectory_step_from_dict`, and `CrystallizationResult.report()`).
+- Add `graphgpt crystallize` CLI command with `-o/--output`, `--name`, repeatable
+  `--target-artifact`, `--report`, `--report-output`, and `--keep-empty`.
+- Add CI JSON Schema drift guard (`scripts/check_schema_sync.py`) and include
+  `release/productization-v1` in CI push triggers.
+
 ## 0.11.0 - 2026-11-30
 
 - Add context-managed CpuNodePool with spawn workers, sync/async node bindings, input snapshots and explicit shutdown.

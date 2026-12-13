@@ -57,6 +57,96 @@ class CrystallizationResult:
     dag_edges: tuple[tuple[str, str], ...]
     is_parallel_dag: bool
 
+    def report(self) -> dict[str, Any]:
+        """Return a JSON-serializable summary of kept/dropped steps and DAG topology."""
+        return {
+            "workflow_name": self.workflow_document["metadata"]["name"],
+            "kept_count": len(self.kept_steps),
+            "dropped_count": len(self.dropped_steps),
+            "is_parallel_dag": self.is_parallel_dag,
+            "dag_edges": [[src, dst] for src, dst in self.dag_edges],
+            "kept_steps": [
+                {
+                    "step_id": step.step_id,
+                    "action_ref": step.action_ref,
+                    "action_version": step.action_version,
+                    "produced_artifacts": list(step.produced_artifacts),
+                    "consumed_artifacts": list(step.consumed_artifacts),
+                }
+                for step in self.kept_steps
+            ],
+            "dropped_steps": [
+                {
+                    "step_id": item.step_id,
+                    "action_ref": item.action_ref,
+                    "reason": item.reason,
+                }
+                for item in self.dropped_steps
+            ],
+        }
+
+
+def _string_tuple(value: Any, field_name: str, default: tuple[str, ...] = ()) -> tuple[str, ...]:
+    if value is None:
+        return default
+    if not isinstance(value, (list, tuple)) or not all(isinstance(item, str) for item in value):
+        raise ValueError(f"{field_name} must be a list of strings")
+    return tuple(value)
+
+
+def trajectory_step_from_dict(raw: dict[str, Any], *, index: int = 0) -> TrajectoryStep:
+    """Parse a JSON/YAML dictionary into a validated TrajectoryStep."""
+    if not isinstance(raw, dict):
+        raise ValueError(f"trajectory step at index {index} must be an object")
+    action_ref = raw.get("action_ref")
+    if not isinstance(action_ref, str) or not action_ref.strip():
+        raise ValueError(f"trajectory step at index {index} requires a non-empty string action_ref")
+    step_id = raw.get("step_id")
+    if step_id is None:
+        step_id = f"step_{index + 1}"
+    elif not isinstance(step_id, str) or not step_id.strip():
+        raise ValueError(f"trajectory step at index {index} step_id must be a non-empty string")
+    action_version = raw.get("action_version", "1.0")
+    if not isinstance(action_version, str) or not action_version.strip():
+        raise ValueError(f"trajectory step '{step_id}' action_version must be a non-empty string")
+    status = raw.get("status", "ok")
+    if not isinstance(status, str):
+        raise ValueError(f"trajectory step '{step_id}' status must be a string")
+    config = raw.get("config") or {}
+    if not isinstance(config, dict):
+        raise ValueError(f"trajectory step '{step_id}' config must be an object")
+    metadata = raw.get("metadata") or {}
+    if not isinstance(metadata, dict):
+        raise ValueError(f"trajectory step '{step_id}' metadata must be an object")
+    attempt_epoch = raw.get("attempt_epoch", 0)
+    if isinstance(attempt_epoch, bool) or not isinstance(attempt_epoch, int):
+        raise ValueError(f"trajectory step '{step_id}' attempt_epoch must be an integer")
+    superseded_by = raw.get("superseded_by")
+    if superseded_by is not None and not isinstance(superseded_by, str):
+        raise ValueError(f"trajectory step '{step_id}' superseded_by must be a string or null")
+    row_count = raw.get("row_count")
+    if row_count is not None and (isinstance(row_count, bool) or not isinstance(row_count, int)):
+        raise ValueError(f"trajectory step '{step_id}' row_count must be an integer or null")
+    turn_id = raw.get("turn_id")
+    if turn_id is not None and not isinstance(turn_id, str):
+        raise ValueError(f"trajectory step '{step_id}' turn_id must be a string or null")
+
+    return TrajectoryStep(
+        step_id=step_id,
+        action_ref=action_ref,
+        action_version=action_version,
+        status=status,
+        config=dict(config),
+        metadata=dict(metadata),
+        produced_artifacts=_string_tuple(raw.get("produced_artifacts"), "produced_artifacts"),
+        consumed_artifacts=_string_tuple(raw.get("consumed_artifacts"), "consumed_artifacts"),
+        writes=_string_tuple(raw.get("writes"), "writes", default=("result",)),
+        attempt_epoch=attempt_epoch,
+        superseded_by=superseded_by,
+        row_count=row_count,
+        turn_id=turn_id,
+    )
+
 
 def _sanitize_name(raw: str, fallback: str = "crystallized_workflow") -> str:
     cleaned = _SAFE_ID_RE.sub("_", (raw or "").strip()).strip("_")

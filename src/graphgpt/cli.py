@@ -17,6 +17,7 @@ from graphgpt.adapters.ecosystems import BUILTIN_ECOSYSTEM_TARGETS
 from graphgpt.api import (
     compile_workflow,
     convert_asset,
+    crystallize_trajectory_file,
     detect_asset_format,
     inspect_workflow,
     prepare_runtime_input,
@@ -322,6 +323,70 @@ def convert_command(
         f"Created {len(created)} artifacts in {output} "
         f"({result.source_format} -> {result.target_format}, {result.fidelity.value})"
     )
+
+
+@app.command("crystallize")
+def crystallize_command(
+    path: Path,
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write crystallized workflow YAML to a file."),
+    ] = None,
+    name: Annotated[
+        str | None,
+        typer.Option("--name", "-n", help="Override the crystallized workflow metadata.name."),
+    ] = None,
+    target_artifact: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--target-artifact",
+            "-a",
+            help="Target artifact ID to backward-slice from (repeatable).",
+        ),
+    ] = None,
+    report: Annotated[
+        bool,
+        typer.Option(
+            "--report",
+            help="Emit JSON crystallization summary (to stdout with -o, or stderr otherwise).",
+        ),
+    ] = False,
+    report_output: Annotated[
+        Path | None,
+        typer.Option("--report-output", help="Write JSON crystallization summary to a file."),
+    ] = None,
+    keep_empty: Annotated[
+        bool,
+        typer.Option(
+            "--keep-empty",
+            help="Keep unreferenced zero-row steps instead of pruning them.",
+        ),
+    ] = False,
+) -> None:
+    """Slice an exploratory trajectory file and compile a lossless GraphGPT DAG workflow."""
+    try:
+        result = crystallize_trajectory_file(
+            path,
+            name=name,
+            target_artifacts=target_artifact or None,
+            drop_empty_unreferenced=not keep_empty,
+        )
+        if output:
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(result.workflow_yaml, encoding="utf-8")
+        else:
+            typer.echo(result.workflow_yaml, nl=False)
+
+        if report_output or report:
+            rendered_report = json.dumps(result.report(), indent=2, sort_keys=True) + "\n"
+            if report_output:
+                report_output.parent.mkdir(parents=True, exist_ok=True)
+                report_output.write_text(rendered_report, encoding="utf-8")
+            if report:
+                typer.echo(rendered_report, nl=False, err=output is None)
+    except (GraphGPTError, OSError, ValueError, json.JSONDecodeError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
 
 
 @app.command()

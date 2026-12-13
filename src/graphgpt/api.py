@@ -5,6 +5,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal, cast
 
+import yaml  # type: ignore[import-untyped]
+
 from graphgpt.adapters.converters import builtin_converter, detect_format
 from graphgpt.adapters.ecosystems import builtin_ecosystem_renderer
 from graphgpt.adapters.subgraph_compiler import compile_graph_tree
@@ -16,6 +18,12 @@ from graphgpt.application.ecosystem import (
 from graphgpt.application.ports import ConversionAdapter, EcosystemRenderer
 from graphgpt.application.subgraphs import load_graph_tree
 from graphgpt.application.transform import to_ir
+from graphgpt.crystallize import (
+    CrystallizationResult,
+    TrajectoryStep,
+    crystallize_trajectory,
+    trajectory_step_from_dict,
+)
 from graphgpt.domain.conversion import (
     ConversionArtifact,
     ConversionResult,
@@ -198,3 +206,105 @@ def _worst_fidelity(first: Fidelity, *rest: Fidelity) -> Fidelity:
         Fidelity.UNSUPPORTED: 3,
     }
     return max((first, *rest), key=order.__getitem__)
+
+
+def load_trajectory_file(path: str | Path) -> dict[str, Any]:
+    """Load an exploratory trajectory from a JSON or YAML file.
+
+    Accepts either a list of step objects or an object containing ``steps`` and
+    optional ``name``, ``target_artifacts``, ``labels``, ``annotations``, and
+    ``state_fields``.
+    """
+    source_path = Path(path)
+    raw_text = source_path.read_text(encoding="utf-8")
+    if source_path.suffix.lower() == ".json":
+        payload = json.loads(raw_text)
+    else:
+        payload = yaml.safe_load(raw_text)
+
+    raw_steps: list[Any]
+    if isinstance(payload, list):
+        raw_steps = payload
+        file_name: str | None = None
+        target_artifacts: list[str] | None = None
+        labels: dict[str, str] | None = None
+        annotations: dict[str, Any] | None = None
+        state_fields: dict[str, dict[str, Any]] | None = None
+    elif isinstance(payload, dict):
+        raw_steps_obj = payload.get("steps")
+        if not isinstance(raw_steps_obj, list):
+            raise ValueError("trajectory file object must contain a 'steps' list")
+        raw_steps = raw_steps_obj
+        raw_name = payload.get("name")
+        if raw_name is not None and not isinstance(raw_name, str):
+            raise ValueError("trajectory 'name' must be a string")
+        file_name = raw_name
+        raw_targets = payload.get("target_artifacts")
+        if raw_targets is not None and (
+            not isinstance(raw_targets, list)
+            or not all(isinstance(item, str) for item in raw_targets)
+        ):
+            raise ValueError("trajectory 'target_artifacts' must be a list of strings")
+        target_artifacts = raw_targets
+        raw_labels = payload.get("labels")
+        if raw_labels is not None and (
+            not isinstance(raw_labels, dict)
+            or not all(
+                isinstance(k, str) and isinstance(v, str) for k, v in raw_labels.items()
+            )
+        ):
+            raise ValueError("trajectory 'labels' must be a string-to-string object")
+        labels = raw_labels
+        raw_annotations = payload.get("annotations")
+        if raw_annotations is not None and not isinstance(raw_annotations, dict):
+            raise ValueError("trajectory 'annotations' must be an object")
+        annotations = raw_annotations
+        raw_state_fields = payload.get("state_fields")
+        if raw_state_fields is not None and not isinstance(raw_state_fields, dict):
+            raise ValueError("trajectory 'state_fields' must be an object")
+        state_fields = raw_state_fields
+    else:
+        raise ValueError("trajectory file must contain a JSON/YAML list or object")
+
+    steps: tuple[TrajectoryStep, ...] = tuple(
+        trajectory_step_from_dict(item, index=idx) for idx, item in enumerate(raw_steps)
+    )
+    return {
+        "name": file_name,
+        "steps": steps,
+        "target_artifacts": target_artifacts,
+        "labels": labels,
+        "annotations": annotations,
+        "state_fields": state_fields,
+    }
+
+
+def crystallize_trajectory_file(
+    path: str | Path,
+    *,
+    name: str | None = None,
+    target_artifacts: list[str] | tuple[str, ...] | set[str] | None = None,
+    labels: dict[str, str] | None = None,
+    annotations: dict[str, Any] | None = None,
+    state_fields: dict[str, dict[str, Any]] | None = None,
+    drop_empty_unreferenced: bool = True,
+) -> CrystallizationResult:
+    """Load a trajectory JSON/YAML file and compile it into a validated GraphGPT DAG workflow."""
+    source_path = Path(path)
+    loaded = load_trajectory_file(source_path)
+    resolved_name = name or loaded["name"] or source_path.stem
+    resolved_targets = (
+        target_artifacts if target_artifacts is not None else loaded["target_artifacts"]
+    )
+    resolved_labels = labels if labels is not None else loaded["labels"]
+    resolved_annotations = annotations if annotations is not None else loaded["annotations"]
+    resolved_state_fields = state_fields if state_fields is not None else loaded["state_fields"]
+    return crystallize_trajectory(
+        loaded["steps"],
+        name=resolved_name,
+        target_artifacts=resolved_targets,
+        labels=resolved_labels,
+        annotations=resolved_annotations,
+        state_fields=resolved_state_fields,
+        drop_empty_unreferenced=drop_empty_unreferenced,
+    )

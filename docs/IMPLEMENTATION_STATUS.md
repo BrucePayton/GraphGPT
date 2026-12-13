@@ -1,6 +1,6 @@
 # 实现状态与证据索引
 
-验证日期：2026-11-05。状态含义：**实现**表示代码存在，**验证**表示自动化测试通过，
+验证日期：2026-12-12。状态含义：**实现**表示代码存在，**验证**表示自动化测试通过，
 **E2E** 表示生成工程已通过外部工具链。提交列记录首次引入该能力的主线提交；0.10.0
 新增项目在发布提交与标签落地后固定。
 
@@ -26,6 +26,8 @@
 | Async Task 生命周期 | 进程内实现、验证；非持久化调度服务 | `tasks.py` | `test_tasks_evaluation.py` | 0.11.0 |
 | Evaluation Manifest / Langfuse Observations v2 查询 | SDK HTTP 模拟 + 本地真实 v4 服务 E2E | `evaluation.py` | `test_langfuse_evaluation.py`, `scripts/verify_local_langfuse.py` | 0.11.0 |
 | Model async / config / stream events | 实现、验证 | `registry.py` | `test_model_runtime.py` | 0.11.0 |
+| 轨迹结晶与 DAG 沉淀（API + CLI + `action.with`） | 实现、验证 | `crystallize.py`, `api.py`, `cli.py`, `dsl/models.py` | `test_crystallize_and_action_with.py`, `test_crystallize_cli_and_schema_guard.py` | `bb7dd70`, 0.11.1 |
+| JSON Schema 漂移门禁 | 实现、验证 | `scripts/check_schema_sync.py`, `.github/workflows/ci.yml` | `test_crystallize_cli_and_schema_guard.py` | 0.11.1 |
 
 ## 可重复验证
 
@@ -33,6 +35,7 @@
 uv sync --extra dev --extra langchain --extra mcp --extra cli --extra langfuse --locked
 uv run ruff check .
 uv run mypy
+uv run python scripts/check_schema_sync.py
 uv run pytest --cov=graphgpt --cov-report=term-missing --cov-fail-under=90
 uv build
 ```

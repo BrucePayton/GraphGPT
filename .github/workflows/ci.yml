@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "codex/**"
+      - release/productization-v1
   pull_request:
 
 jobs:
@@ -24,6 +25,7 @@ jobs:
       - run: uv sync --python "${{ matrix.python-version }}" --extra dev --extra langchain --extra mcp --extra cli --extra langfuse --locked
       - run: uv run ruff check .
       - run: uv run mypy
+      - run: uv run python scripts/check_schema_sync.py
       - run: uv run pytest --cov=graphgpt --cov-report=term-missing --cov-fail-under=90
       - run: uv build
       - name: Smoke-test built wheel
