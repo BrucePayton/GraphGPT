@@ -16,14 +16,8 @@ class ValuesState(TypedDict, total=False):
 
 
 LANGGRAPH_1_2_16_OR_OLDER = tuple(map(int, version("langgraph").split(".")[:3])) <= (1, 2, 16)
-LANGGRAPH_1_2_22_OR_OLDER = tuple(map(int, version("langgraph").split(".")[:3])) <= (1, 2, 22)
 
 
-@pytest.mark.xfail(
-    LANGGRAPH_1_2_22_OR_OLDER,
-    reason="upstream langgraph#9344 duplicates Command(update=...) on a new thread",
-    strict=False,
-)
 def test_upstream_new_thread_command_update_is_applied_once() -> None:
     def step(_: ValuesState) -> Command:
         return Command(update={"values": ["node"]}, goto=END)
@@ -36,6 +30,41 @@ def test_upstream_new_thread_command_update_is_applied_once() -> None:
     result = graph.invoke(
         Command(update={"values": ["input"]}),
         config={"configurable": {"thread_id": "upstream-9344"}},
+    )
+    # Only recognize the exact reproduced upstream failure, never arbitrary exceptions.
+    if (LANGGRAPH_1_2_16_OR_OLDER or version("langgraph") in {"1.2.22", "1.3.5"}) and result[
+        "values"
+    ] == ["input", "input", "node"]:
+        pytest.xfail("langgraph#9344 duplicates raw Command(update) on a new thread")
+    assert result["values"] == ["input", "node"]
+
+
+def test_public_initial_state_is_not_duplicated(tmp_path):
+    from graphgpt import StateInput, invoke_workflow, prepare_runtime_input
+
+    path = tmp_path / "initial.yaml"
+    path.write_text("""apiVersion: graphgpt.dev/v1alpha1
+kind: Workflow
+metadata: {name: initial}
+spec:
+  runtime: {checkpointer: memory}
+  state:
+    type: dict
+    fields:
+      values: {type: array, reducer: add}
+  nodes:
+    step: {use: registry:step}
+  edges:
+    - {from: $start, to: step}
+    - {from: step, to: $end}
+""")
+    with pytest.raises(TypeError, match="StateInput or RuntimeCommand"):
+        prepare_runtime_input(path, Command(update={"values": ["input"]}))
+    result = invoke_workflow(
+        path,
+        StateInput({"values": ["input"]}),
+        bindings={"step": lambda _: {"values": ["node"]}},
+        config={"configurable": {"thread_id": "initial-state"}},
     )
     assert result["values"] == ["input", "node"]
 

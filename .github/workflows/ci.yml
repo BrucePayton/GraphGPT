@@ -75,3 +75,24 @@ jobs:
             tests/test_mcp.py \
             tests/test_tracing.py \
             tests/test_langgraph_cli_integration.py
+
+  candidate-wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
+        with:
+          python-version: "3.12"
+      - name: Check the candidate ecosystem without changing the release lock
+        run: |
+          uv build --wheel
+          envdir="$RUNNER_TEMP/graphgpt-candidate"
+          uv venv --python 3.12 "$envdir"
+          wheel=$(find "$PWD/dist" -name '*.whl' -print -quit)
+          uv pip install --python "$envdir/bin/python" -r tests/requirements-candidate.txt \
+            "graphgpt-builder[dev,cli,langchain,mcp,langfuse] @ file://$wheel"
+          uv pip check --python "$envdir/bin/python"
+          export PATH="$envdir/bin:$PATH"
+          "$envdir/bin/python" -I -c 'import graphgpt,sys; from pathlib import Path; assert Path(graphgpt.__file__).is_relative_to(sys.prefix)'
+          "$envdir/bin/python" -m pytest --cov=graphgpt --cov-fail-under=90 -rxs
