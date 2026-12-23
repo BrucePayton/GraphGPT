@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.2 - 2026-12-23
+
+### Fixed
+
+- Set the minimum GraphGPT dependency in newly generated projects and plugins to
+  the builder version that generated them (`>=0.11.2,<0.12` for this release).
+  Existing projects and runtime dependency ranges are unchanged.
+- Keep the full-featured example on the selected Python interpreter and isolate
+  the Agent Server integration test from provider credentials and tracing settings.
+- Verify that the public `StateInput` API appends initial values only once on new
+  threads. Test the LangGraph 1.3.5 stack separately from the locked dependencies.
+
 ## 0.11.1 - 2026-12-12
 
 ### Added

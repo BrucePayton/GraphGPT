@@ -89,7 +89,7 @@ def _sample_trajectory_steps() -> list[dict[str, Any]]:
 
 
 def test_version_is_0_11_1() -> None:
-    assert __version__ == "0.11.1"
+    assert __version__ == "0.11.2"
 
 
 def test_trajectory_step_from_dict_validation() -> None:
