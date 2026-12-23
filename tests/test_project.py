@@ -19,7 +19,7 @@ def test_init_generates_langgraph_cli_project(tmp_path: Path) -> None:
     }
     assert "compile_workflow" in (output / "graph.py").read_text(encoding="utf-8")
     package_config = (output / "pyproject.toml").read_text(encoding="utf-8")
-    assert "graphgpt-builder>=0.11,<0.12" in package_config
+    assert "graphgpt-builder>=0.11.1,<0.12" in package_config
 
 
 def test_template_files_ignore_runtime_artifacts(tmp_path: Path) -> None:
@@ -62,7 +62,7 @@ def test_plugin_init_generates_publishable_entry_point_and_working_contract(
     assert package_config["project"]["entry-points"]["graphgpt.plugins"] == {
         "community-tools": "graphgpt_community_tools.plugin:plugin"
     }
-    assert "graphgpt-builder>=0.11,<0.12" in package_config["project"]["dependencies"]
+    assert "graphgpt-builder>=0.11.1,<0.12" in package_config["project"]["dependencies"]
     assert (output / ".github/workflows/ci.yml").is_file()
 
     monkeypatch.syspath_prepend(str(output / "src"))
@@ -81,3 +81,15 @@ def test_plugin_init_rejects_invalid_names_and_existing_outputs(tmp_path: Path) 
     initialize_plugin("community", output)
     with pytest.raises(FileExistsError, match="refusing to overwrite"):
         initialize_plugin("community", output)
+
+
+def test_release_metadata_matches_builder_and_locks():
+    from graphgpt.version import __version__
+
+    root = Path(__file__).resolve().parents[1]
+    assert tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"] == __version__
+    for path in (root, root / "examples/full-featured"):
+        packages = tomllib.loads((path / "uv.lock").read_text())["package"]
+        assert [p["version"] for p in packages if p["name"] == "graphgpt-builder"] == [__version__]
+    assert f"本分支版本为 v{__version__}。" in (root / "README.md").read_text()
+    assert (root / "CHANGELOG.md").read_text().split("## ", 1)[1].startswith(__version__ + " ")

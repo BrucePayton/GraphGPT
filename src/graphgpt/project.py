@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 
 from graphgpt.domain.ir import GraphIR
+from graphgpt.version import __version__
 
 TEMPLATES = ("branch", "chat", "loop", "rag", "tool-use")
 PLUGIN_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*$")
@@ -71,7 +72,7 @@ def initialize_project(
         f'name = "graphgpt-{template}"\n'
         'version = "0.1.0"\n'
         f'requires-python = ">={target_version}"\n'
-        'dependencies = ["graphgpt-builder>=0.11,<0.12", "langgraph>=1.2.22,<2.0"]\n'
+        f'dependencies = ["graphgpt-builder>={__version__},<0.12", "langgraph>=1.2.22,<2.0"]\n'
         '\n[build-system]\nrequires = ["setuptools>=77"]\n'
         'build-backend = "setuptools.build_meta"\n'
         '\n[tool.setuptools]\npy-modules = ["graph", "nodes"]\n',
@@ -152,7 +153,7 @@ description = "A community plugin for GraphGPT"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {{ text = "Apache-2.0" }}
-dependencies = ["graphgpt-builder>=0.11,<0.12"]
+dependencies = ["graphgpt-builder>={__version__},<0.12"]
 
 [project.optional-dependencies]
 dev = ["mypy>=1.15", "pytest>=8.3", "ruff>=0.11"]
