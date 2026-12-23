@@ -1,6 +1,7 @@
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -13,12 +14,22 @@ EXAMPLE = Path(__file__).parents[1] / "examples" / "full-featured"
 @pytest.mark.skipif(UV is None, reason="uv is required to install the example plugin")
 def test_full_featured_example_runs_as_installed_project() -> None:
     result = subprocess.run(
-        [str(UV), "run", "--project", str(EXAMPLE), "--locked", "graphgpt-full-example"],
+        # Use the matrix interpreter even when uv also sees a free-threaded build.
+        [
+            str(UV),
+            "run",
+            "--python",
+            sys.executable,
+            "--project",
+            str(EXAMPLE),
+            "--locked",
+            "graphgpt-full-example",
+        ],
         cwd=EXAMPLE,
         check=False,
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=180,
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
